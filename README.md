@@ -26,6 +26,37 @@ Backend do módulo de gestão de frota: cadastro de **veículos**, **modelos**, 
 - **Metadados** `created_at`, `updated_at` e `created_by` em todas as entidades.
 - Segurança adicional: `helmet`, CORS restrito a `localhost`, _rate limiting_ (`@nestjs/throttler`) e validação de payload (`ValidationPipe` com `whitelist`).
 
+## Arquitetura de microserviços (monorepo NestJS)
+
+O projeto foi dividido em **3 processos independentes** que se comunicam por RabbitMQ
+(request/response via `ClientProxy.send`), além das libs compartilhadas:
+
+```
+apps/
+  gateway/        # único processo HTTP: auth (verifica JWT), throttler, validação;
+                  # encaminha cada rota para um serviço via RabbitMQ
+  vehicles-svc/   # microserviço RMQ (sem HTTP): vehicles + models + brands, cache Redis, eventos
+  users-svc/      # microserviço RMQ (sem HTTP): users + auth (assina o JWT)
+libs/
+  contracts/      # DTOs, message patterns, envelope de erro, filtro RPC (@app/contracts)
+  persistence/    # entities, BaseService, DatabaseModule, data-source, migrations, seed (@app/persistence)
+```
+
+- **Banco MSSQL compartilhado** pelos serviços (mantém a relação `created_by` sem desnormalizar).
+- **Redis** e **RabbitMQ** continuam infra de apoio (não são microserviços).
+- Erros (ex.: 409) cruzam o RabbitMQ num `RpcErrorEnvelope` e são reconstruídos como `HttpException`
+  no gateway, preservando o status HTTP original.
+
+Para rodar (com a infra do Docker no ar), suba os três em terminais separados — ou todos juntos:
+
+```bash
+npm run start:gateway    # HTTP em :3000
+npm run start:vehicles   # consome vehicles_queue
+npm run start:users      # consome users_queue
+# ou tudo junto:
+npm run start:dev
+```
+
 ## Pré-requisitos
 
 - [Node.js](https://nodejs.org) 18 ou superior
@@ -224,8 +255,9 @@ src/
 
 | Script | Descrição |
 |---|---|
-| `npm run start:dev` | Sobe a API em modo watch |
-| `npm run build` | Compila o projeto |
+| `npm run start:dev` | Sobe os 3 serviços (gateway, vehicles-svc, users-svc) em watch |
+| `npm run start:gateway` / `:vehicles` / `:users` | Sobe um serviço específico em watch |
+| `npm run build` | Compila os 3 apps |
 | `npm run seed` | Popula o banco com dados iniciais |
 | `npm run migration:run` | Aplica as migrations |
 | `npm run migration:revert` | Reverte a última migration |

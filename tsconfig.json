@@ -1,9 +1,15 @@
 {
   "compilerOptions": {
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "module": "commonjs",
+    "moduleResolution": "node",
     "types": ["node", "jest"],
-    "resolvePackageJsonExports": true,
+    "baseUrl": "./",
+    "paths": {
+      "@app/contracts": ["libs/contracts/src"],
+      "@app/contracts/*": ["libs/contracts/src/*"],
+      "@app/persistence": ["libs/persistence/src"],
+      "@app/persistence/*": ["libs/persistence/src/*"]
+    },
     "esModuleInterop": true,
     "isolatedModules": true,
     "declaration": true,

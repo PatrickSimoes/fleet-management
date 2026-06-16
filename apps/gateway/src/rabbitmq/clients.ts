@@ -1,0 +1,2 @@
+export const VEHICLES_SERVICE = 'VEHICLES_SERVICE';
+export const USERS_SERVICE = 'USERS_SERVICE';
