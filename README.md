@@ -1,235 +1,173 @@
-# Plataforma de Gestão de Frota — Aivacol
+# Fleet Management API
 
-Backend do módulo de gestão de frota: cadastro de **veículos**, **modelos**, **marcas** e **usuários**, com autenticação JWT, cache em Redis, mensageria com RabbitMQ e schema versionado por migrations.
+Backend for a fleet management module: **vehicles**, **models**, **brands**, and **users**, with JWT authentication, Redis caching, RabbitMQ messaging, and a migration-versioned schema. Built as a take-home backend assessment.
 
-## Tecnologias
+## Tech stack
 
-| Camada | Tecnologia |
+| Layer | Technology |
 |---|---|
 | Runtime | Node.js 18+ |
 | Framework | NestJS 11 |
 | ORM | TypeORM |
-| Banco | SQL Server |
+| Database | SQL Server |
 | Cache | Redis |
-| Mensageria | RabbitMQ |
-| Autenticação | JWT |
-| Testes | Jest |
-| Infra local | Docker Compose |
+| Messaging | RabbitMQ |
+| Auth | JWT |
+| Tests | Jest |
+| Local infra | Docker Compose |
 
-## Arquitetura
+## Architecture
 
-- **Módulos de domínio** (`vehicles`, `models`, `brands`, `users`, `auth`) seguindo arquitetura modular do NestJS, com um `BaseService` genérico para CRUD e paginação.
-- **Autenticação JWT** global: todas as rotas são protegidas por padrão; apenas o login é público (decorator `@Public`).
-- **Cache Redis** nas consultas de veículos (listagem e item), com TTL configurável e invalidação automática ao criar, atualizar ou remover.
-- **Mensageria RabbitMQ**: ao criar/atualizar/remover um veículo, um evento é publicado (`vehicle.created` / `vehicle.updated` / `vehicle.deleted`) e consumido de forma assíncrona, com ACK manual e _dead-letter queue_ para falhas.
-- **Migrations** como fonte da verdade do schema (`synchronize` desligado).
-- **Metadados** `created_at`, `updated_at` e `created_by` em todas as entidades.
-- Segurança adicional: `helmet`, CORS restrito a `localhost`, _rate limiting_ (`@nestjs/throttler`) e validação de payload (`ValidationPipe` com `whitelist`).
+- **Domain modules** (`vehicles`, `models`, `brands`, `users`, `auth`) following NestJS modular architecture, with a generic `BaseService` for CRUD and pagination.
+- **Global JWT authentication**: every route is protected by default; only login is public (`@Public` decorator).
+- **Redis cache** on vehicle queries (list and detail), with configurable TTL and automatic invalidation on create, update, and delete.
+- **RabbitMQ messaging**: creating, updating, or deleting a vehicle publishes an event (`vehicle.created` / `vehicle.updated` / `vehicle.deleted`) that is consumed asynchronously, with manual ACK and a _dead-letter queue_ for failures.
+- **Migrations** as the source of truth for the schema (`synchronize` disabled).
+- **Metadata** `created_at`, `updated_at`, and `created_by` on every entity.
+- Extra security: `helmet`, CORS restricted to `localhost`, rate limiting (`@nestjs/throttler`), and payload validation (`ValidationPipe` with `whitelist`).
 
-## Pré-requisitos
+## Prerequisites
 
-- [Node.js](https://nodejs.org) 18 ou superior
-- [Docker](https://www.docker.com) e Docker Compose
+- [Node.js](https://nodejs.org) 18 or later
+- [Docker](https://www.docker.com) and Docker Compose
 
----
+## Getting started
 
-## Como começar (passo a passo)
+### 1. Install dependencies
 
-### 1. Instalar as dependências
+    npm install
 
-```bash
-npm install
-```
+### 2. Configure environment variables
 
-### 2. Configurar as variáveis de ambiente
+    cp .env.example .env
 
-Copie o arquivo de exemplo e ajuste se necessário:
+> Set a value for `JWT_SECRET`. The other values are ready for local use.
 
-```bash
-cp .env.example .env
-```
+### 3. Start the infrastructure (SQL Server, Redis, RabbitMQ)
 
-> Defina um valor para `JWT_SECRET`. Os demais valores já vêm prontos para rodar localmente.
+    docker compose up -d
 
-### 3. Subir a infraestrutura (SQL Server, Redis e RabbitMQ)
+This also runs the `sqlserver-init` service, which **creates the `fleet_management` database automatically** once SQL Server is healthy.
 
-```bash
-docker compose up -d
-```
+### 4. Run the migrations
 
-Isso sobe os contêineres e o serviço `sqlserver-init`, que **cria o banco `fleet_management` automaticamente** assim que o SQL Server fica saudável.
+    npm run migration:run
 
-### 4. Rodar as migrations (cria o schema)
+### 5. Seed initial data
 
-```bash
-npm run migration:run
-```
+    npm run seed
 
-### 5. Popular o banco com dados iniciais (seed)
+Creates the default user (from `SEED_USER_EMAIL` / `SEED_USER_PASSWORD`) and the brand → model → vehicle catalog from [`seed_vehicles.json`](./seed_vehicles.json).
 
-```bash
-npm run seed
-```
+### 6. Start the API
 
-Cria o usuário padrão **`aivacol`** e o catálogo de marcas → modelos → veículos a partir do mock [`seed_vehicles.json`](./seed_vehicles.json).
+    npm run start:dev
 
-### 6. Subir a API
+The API runs on `http://localhost:3000` (configurable via `PORT`).
 
-```bash
-npm run start:dev
-```
+### 7. Authenticate and call the API
 
-A API sobe em `http://localhost:3000` (porta configurável via `PORT`).
+    curl -X POST http://localhost:3000/auth/login \
+      -H "Content-Type: application/json" \
+      -d '{"email":"<SEED_USER_EMAIL>","password":"<SEED_USER_PASSWORD>"}'
 
-### 7. Autenticar e usar a API
+    curl http://localhost:3000/vehicles \
+      -H "Authorization: Bearer <YOUR_TOKEN>"
 
-Faça login para obter o token:
+## Environment variables
 
-```bash
-curl -X POST http://localhost:3000/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"aivacol@aivacol.com.br","password":"aivacol"}'
-```
-
-Use o token nas demais rotas:
-
-```bash
-curl http://localhost:3000/vehicles \
-  -H "Authorization: Bearer SEU_TOKEN"
-```
-
----
-
-## Variáveis de ambiente
-
-| Grupo | Variável | Descrição |
+| Group | Variable | Description |
 |---|---|---|
-| App | `NODE_ENV` | Ambiente de execução |
-| App | `PORT` | Porta da API (padrão `3000`) |
-| Database | `DB_HOST` / `DB_PORT` | Host e porta do SQL Server |
-| Database | `DB_USER` / `DB_PASSWORD` | Credenciais do banco |
-| Database | `DB_NAME` | Nome do banco (`fleet_management`) |
-| JWT | `JWT_SECRET` | Segredo de assinatura do token |
-| JWT | `JWT_EXPIRES_IN` | Validade do token (ex.: `1d`) |
-| Redis | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Conexão do Redis |
-| Redis | `REDIS_CACHE_TTL` | Tempo de vida do cache, em segundos |
-| RabbitMQ | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciais do RabbitMQ |
-| RabbitMQ | `RABBITMQ_URI` | URI de conexão AMQP |
-| Seed | `SEED_USER_EMAIL` / `SEED_USER_PASSWORD` | Credenciais do usuário criado no seed |
+| App | `NODE_ENV` | Runtime environment |
+| App | `PORT` | API port (default `3000`) |
+| Database | `DB_HOST` / `DB_PORT` | SQL Server host and port |
+| Database | `DB_USER` / `DB_PASSWORD` | Database credentials |
+| Database | `DB_NAME` | Database name (`fleet_management`) |
+| JWT | `JWT_SECRET` | Token signing secret |
+| JWT | `JWT_EXPIRES_IN` | Token lifetime (e.g. `1d`) |
+| Redis | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis connection |
+| Redis | `REDIS_CACHE_TTL` | Cache TTL in seconds |
+| RabbitMQ | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | RabbitMQ credentials |
+| RabbitMQ | `RABBITMQ_URI` | AMQP connection URI |
+| Seed | `SEED_USER_EMAIL` / `SEED_USER_PASSWORD` | Credentials of the seeded user |
 
 ## CORS
 
-O CORS é liberado apenas para a origem `http://localhost:<PORT>`, usando a mesma porta definida em `PORT` (padrão `3000`). São permitidos os métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE` e `OPTIONS`, os headers `Content-Type` e `Authorization`, e o envio de credenciais (`credentials: true`).
+CORS allows only `http://localhost:<PORT>` (same port as `PORT`, default `3000`), with methods `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`, headers `Content-Type` and `Authorization`, and `credentials: true`. To allow other origins, adjust `enableCors` in [`src/main.ts`](./src/main.ts).
 
-Por enquanto a origem é fixa em `localhost`; para liberar outros domínios (ex.: front em produção), ajuste o `enableCors` em [`src/main.ts`](./src/main.ts).
+## Docker services
 
-## Credenciais padrão do seed
-
-| Campo | Valor |
-|---|---|
-| email | `aivacol@aivacol.com.br` |
-| senha | `aivacol` |
-| nickname | `aivacol` |
-
-## Serviços (Docker)
-
-| Serviço | Porta | Observação |
+| Service | Port | Notes |
 |---|---|---|
-| SQL Server | `1433` | Banco principal |
+| SQL Server | `1433` | Main database |
 | Redis | `6379` | Cache |
-| RabbitMQ | `5672` | Mensageria (AMQP) |
-| RabbitMQ (UI) | `15672` | Painel de gerenciamento (`fleet` / `fleet`) |
-
----
+| RabbitMQ | `5672` | Messaging (AMQP) |
+| RabbitMQ (UI) | `15672` | Management UI (`fleet` / `fleet`) |
 
 ## Migrations
 
-O schema é versionado por migrations do TypeORM (`synchronize` desligado).
+The schema is versioned with TypeORM migrations (`synchronize` disabled).
 
-```bash
-# aplicar as migrations pendentes
-npm run migration:run
+    npm run migration:run       # apply pending migrations
+    npm run migration:revert    # revert the last migration
+    npm run migration:show      # show migration status
+    npm run migration:generate -- src/config/database/migrations/<Name>
 
-# reverter a última migration
-npm run migration:revert
+## Tests
 
-# ver o status das migrations
-npm run migration:show
-
-# gerar uma nova migration a partir de mudanças nas entidades
-npm run migration:generate -- src/config/database/migrations/<Nome>
-```
-
-## Testes
-
-```bash
-# testes unitários
-npm run test
-
-# cobertura
-npm run test:cov
-
-# testes e2e
-npm run test:e2e
-```
+    npm run test        # unit tests
+    npm run test:cov    # coverage
+    npm run test:e2e    # end-to-end tests
 
 ## Endpoints
 
-Todas as rotas (exceto o login) exigem o header `Authorization: Bearer <token>`.
+Every route except login requires `Authorization: Bearer <token>`.
 
-| Método | Rota | Descrição |
+| Method | Route | Description |
 |---|---|---|
-| `POST` | `/auth/login` | Autenticação (público) |
-| `GET` | `/vehicles` | Lista veículos (paginado: `?page=&limit=`) |
-| `GET` | `/vehicles/:id` | Detalha um veículo |
-| `POST` | `/vehicles` | Cria um veículo |
-| `PATCH` | `/vehicles/:id` | Atualiza um veículo |
-| `DELETE` | `/vehicles/:id` | Remove um veículo |
-| `GET/POST/PATCH/DELETE` | `/models` | CRUD de modelos |
-| `GET/POST/PATCH/DELETE` | `/brands` | CRUD de marcas |
-| `GET/POST/PATCH/DELETE` | `/users` | CRUD de usuários |
+| `POST` | `/auth/login` | Authentication (public) |
+| `GET` | `/vehicles` | List vehicles (paginated: `?page=&limit=`) |
+| `GET` | `/vehicles/:id` | Vehicle details |
+| `POST` | `/vehicles` | Create a vehicle |
+| `PATCH` | `/vehicles/:id` | Update a vehicle |
+| `DELETE` | `/vehicles/:id` | Delete a vehicle |
+| `GET/POST/PATCH/DELETE` | `/models` | Models CRUD |
+| `GET/POST/PATCH/DELETE` | `/brands` | Brands CRUD |
+| `GET/POST/PATCH/DELETE` | `/users` | Users CRUD |
 
-## Documentação da API (Coleção Postman)
+## API documentation (Postman)
 
-A documentação interativa dos endpoints é fornecida através de uma coleção Postman, disponível na raiz do projeto: [`Fleet-Management.postman_collection.json`](./Fleet-Management.postman_collection.json).
+A Postman collection is available at the project root: [`Fleet-Management.postman_collection.json`](./Fleet-Management.postman_collection.json). It comes preconfigured with a `baseUrl` variable, a login request that stores the JWT in `{{token}}` automatically, and automatic capture of created IDs (`brandId`, `modelId`, `vehicleId`, `userId`) so requests can be chained.
 
-Para utilizá-la, importe o arquivo no Postman. A coleção já está pré-configurada com:
+> **Why no Swagger/OpenAPI:** interactive docs were not part of the assessment requirements, so `@nestjs/swagger` was left out to keep dependencies lean. It can be added later without architectural changes.
 
-- a variável `baseUrl` apontando para `http://localhost:3000`;
-- requisição de **login** que, ao ser executada, armazena automaticamente o token JWT na variável `{{token}}`, aplicando-o às demais rotas;
-- captura automática dos identificadores criados (`brandId`, `modelId`, `vehicleId`, `userId`), permitindo encadear as requisições sem preenchimento manual.
+## Project structure
 
-> **Sobre a documentação Swagger/OpenAPI:** optou-se por não incluir o `@nestjs/swagger`, uma vez que a documentação interativa não constava entre os requisitos do teste. A decisão visa manter o número de dependências do projeto enxuto, sendo a coleção Postman suficiente para a exploração e validação completa da API. Caso necessário, a integração com o Swagger pode ser adicionada posteriormente sem impacto na arquitetura existente.
+    src/
+    ├── app.module.ts
+    ├── main.ts
+    ├── common/          # base service, base entity, shared DTOs and utilities
+    ├── config/
+    │   ├── database/    # TypeORM module, data source, seed and migrations
+    │   ├── redis/       # cache module and service
+    │   └── rabbitmq/    # messaging module
+    └── modules/
+        ├── auth/        # login, JWT guard and decorators
+        ├── users/
+        ├── brands/
+        ├── models/
+        └── vehicles/
 
-## Estrutura do projeto
+## Scripts
 
-```
-src/
-├── app.module.ts
-├── main.ts
-├── common/                 # base service, entidade base, DTOs e utilitários compartilhados
-├── config/
-│   ├── database/           # módulo do TypeORM, data-source, seed e migrations
-│   ├── redis/              # módulo e serviço de cache
-│   └── rabbitmq/           # módulo de mensageria
-└── modules/
-    ├── auth/               # login, guard JWT e decorators
-    ├── users/
-    ├── brands/
-    ├── models/
-    └── vehicles/
-```
-
-## Scripts disponíveis
-
-| Script | Descrição |
+| Script | Description |
 |---|---|
-| `npm run start:dev` | Sobe a API em modo watch |
-| `npm run build` | Compila o projeto |
-| `npm run seed` | Popula o banco com dados iniciais |
-| `npm run migration:run` | Aplica as migrations |
-| `npm run migration:revert` | Reverte a última migration |
-| `npm run migration:generate -- <caminho>` | Gera uma nova migration |
-| `npm run schema:drop` | Remove todo o schema do banco |
-| `npm run test` | Executa os testes |
-| `npm run lint` | Roda o linter |
+| `npm run start:dev` | Start the API in watch mode |
+| `npm run build` | Build the project |
+| `npm run seed` | Seed initial data |
+| `npm run migration:run` | Apply migrations |
+| `npm run migration:revert` | Revert the last migration |
+| `npm run migration:generate -- <path>` | Generate a new migration |
+| `npm run schema:drop` | Drop the whole database schema |
+| `npm run test` | Run tests |
+| `npm run lint` | Run the linter |
